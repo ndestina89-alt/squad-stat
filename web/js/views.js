@@ -205,6 +205,42 @@ export function evaluationPanel(body, { tz, nowMs }) {
     ${grid ? `<div class="tbl"><table class="rt"><thead><tr><th scope="col">Half-life (hari)</th><th scope="col">Ridge</th><th scope="col">Log-loss tune</th><th scope="col">Laga</th></tr></thead><tbody>${grid}</tbody></table></div>` : ''}`;
 }
 
+const OUTCOME_LABEL = { home: 'Tuan rumah', draw: 'Seri', away: 'Tamu' };
+
+export function accuracyPanel(body) {
+  const s = body.data?.summary;
+  const list = body.data?.matches ?? [];
+  if (!s || s.total === 0) {
+    return '<div class="empty"><h2>Belum ada riwayat selesai</h2><p>Akurasi akan muncul otomatis setelah pertandingan yang diprediksi selesai dimainkan.</p></div>';
+  }
+  const cards = `<div class="kpi-grid">
+    <div class="kpi"><span>Total laga</span><b>${esc(s.total)}</b></div>
+    <div class="kpi good"><span>Benar</span><b>${esc(s.correct)}</b></div>
+    <div class="kpi bad"><span>Salah</span><b>${esc(s.wrong)}</b></div>
+    <div class="kpi"><span>Akurasi 1X2</span><b>${esc(pct(s.accuracy))}</b></div>
+  </div>`;
+
+  const rows = list.map((m) => {
+    const p = m.probabilities;
+    const topP = p[m.predicted];
+    const badge = m.correct ? '<span class="badge good">Benar</span>' : '<span class="badge bad">Salah</span>';
+    return `<tr>
+      <td><b>${esc(m.competition)}</b><br><span class="note">${esc(m.match_date)}</span></td>
+      <th scope="row"><button type="button" class="link-btn" data-match="${esc(m.id)}">${esc(m.home)} vs ${esc(m.away)}</button></th>
+      <td class="rk"><b>${esc(m.score.home)}:${esc(m.score.away)}</b></td>
+      <td>${esc(OUTCOME_LABEL[m.predicted])} (${esc(pct(topP))})<br><span class="note">${esc(pct(p.home, 0))} · ${esc(pct(p.draw, 0))} · ${esc(pct(p.away, 0))}</span></td>
+      <td>${badge}</td>
+    </tr>`;
+  }).join('');
+
+  return `${cards}
+    <p class="note">Menampilkan ${esc(list.length)} pertandingan terakhir yang sudah selesai. Klik nama pertandingan untuk melihat detail prediksi lengkapnya.</p>
+    <div class="tbl"><table class="rt wide">
+      <thead><tr><th scope="col">Liga</th><th scope="col">Pertandingan</th><th scope="col">Skor</th><th scope="col">Prediksi model</th><th scope="col">Hasil</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
 export function errorPanel(err) {
   const msg = {
     config: 'Alamat API belum diatur. Isi API_BASE di web/config.js lalu deploy ulang.',

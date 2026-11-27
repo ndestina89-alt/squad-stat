@@ -1,6 +1,6 @@
 // DOM wiring: hash routing, filters, modal. All markup comes from views.js (escaped); this file only moves it into the page.
 import { ApiError } from './api.js';
-import { errorPanel, evaluationPanel, freshnessStrip, matchGrid, matchModal, ratingsTable } from './views.js';
+import { accuracyPanel, errorPanel, evaluationPanel, freshnessStrip, matchGrid, matchModal, ratingsTable } from './views.js';
 
 const PAGE = 30;
 
@@ -41,7 +41,7 @@ export function createApp({ document: doc, window: win, api, configError, now = 
     for (const el of doc.querySelectorAll('input[name="s"]')) el.checked = el.value === f.s;
     $('f-from').value = f.from; $('f-to').value = f.to;
     const isMatches = r.path === '/';
-    $('filters').hidden = !(isMatches || r.path === '/ratings' || r.path === '/evaluation');
+    $('filters').hidden = !(isMatches || r.path === '/ratings' || r.path === '/evaluation' || r.path === '/accuracy');
     for (const id of ['f-status-wrap', 'f-from-wrap', 'f-to-wrap']) $(id).hidden = !isMatches;
     return f;
   }
@@ -84,6 +84,17 @@ export function createApp({ document: doc, window: win, api, configError, now = 
     try { const body = await api.evaluation({ competition: c }); noteServerTime(body.meta); if (token === st.token) $('view').innerHTML = `<h1 class="pg">Evaluasi model</h1>${evaluationPanel(body, { tz, nowMs: clock() })}`; } catch (e) { if (token === st.token) fail(e); }
   }
 
+  async function loadAccuracy(r) {
+    const c = readFilters(r).c;
+    const token = ++st.token;
+    $('view').innerHTML = '<p class="loading">Memuat riwayat akurasi</p>';
+    try {
+      const body = await api.accuracy({ competition: c, limit: 50 });
+      noteServerTime(body.meta);
+      if (token === st.token) $('view').innerHTML = `<h1 class="pg">Riwayat & Akurasi</h1>${accuracyPanel(body)}`;
+    } catch (e) { if (token === st.token) fail(e); }
+  }
+
   async function openMatch(id) {
     const dlg = $('dlg');
     $('dlg-body').innerHTML = '<p class="loading">Memuat detail</p>';
@@ -104,6 +115,7 @@ export function createApp({ document: doc, window: win, api, configError, now = 
     if (r.matchId && st.matches.length) return; // keep the list behind the modal as it is
     if (r.path === '/ratings') await loadRatings(r);
     else if (r.path === '/evaluation') await loadEvaluation(r);
+    else if (r.path === '/accuracy') await loadAccuracy(r);
     else await loadMatches(r);
   }
 

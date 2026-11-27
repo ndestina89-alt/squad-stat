@@ -152,6 +152,17 @@ dt { color: var(--muted); } dd { margin: 0; } .hash { font-family: ui-monospace,
 .foot { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1rem 3rem; color: var(--muted); font-size: .8125rem; border-top: 1px solid var(--line); }
 .foot p { max-width: 80ch; }
 
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .75rem; margin: 1rem 0; }
+.kpi { background: var(--card, #141a24); border: 1px solid var(--line, #253042); border-radius: 10px; padding: .85rem 1rem; display: flex; flex-direction: column; gap: .25rem; }
+.kpi span { font-size: .8rem; opacity: .75; }
+.kpi b { font-size: 1.5rem; }
+.kpi.good b { color: #4ade80; }
+.kpi.bad b { color: #f87171; }
+.badge.good { background: rgba(74, 222, 128, .15); color: #4ade80; }
+.badge.bad { background: rgba(248, 113, 113, .15); color: #f87171; }
+.link-btn { background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+
 @media (max-width: 560px) {
   .fx-grid { grid-template-columns: 1fr; }
   .mh h2 { font-size: 1.5rem; }

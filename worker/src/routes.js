@@ -240,5 +240,65 @@ export async function routeData(url, env, nowMs) {
   if (p === '/api/standings') return { status: 200, body: await standings(url, env, nowMs) };
   if (p === '/api/ratings') return { status: 200, body: await ratings(url, env, nowMs) };
   if (p === '/api/evaluation') return { status: 200, body: await evaluation(url, env, nowMs) };
+  if (p === '/api/accuracy') return { status: 200, body: await accuracy(url, env, nowMs) };
   return null;
+}
+
+async function accuracy(url, env, nowMs) {
+  rejectUnknownParams(url, ['competition', 'limit']);
+  const code = competitionParam(url);
+  const limit = intParam(url, 'limit', { min: 1, max: MAX_LIMIT, def: 50 });
+
+  const where = "WHERE m.status = 'finished' AND m.home_goals IS NOT NULL AND m.away_goals IS NOT NULL" + (code ? ' AND c.code = ?' : '');
+  const baseParams = code ? [code] : [];
+
+  const summaryRow = await first(env, `
+    SELECT
+      COUNT(*) AS total,
+      SUM(CASE WHEN
+        (p.p_home >= p.p_draw AND p.p_home >= p.p_away AND m.home_goals > m.away_goals) OR
+        (p.p_draw >= p.p_home AND p.p_draw >= p.p_away AND m.home_goals = m.away_goals) OR
+        (p.p_away >= p.p_home AND p.p_away >= p.p_draw AND m.home_goals < m.away_goals)
+      THEN 1 ELSE 0 END) AS correct
+    FROM matches m
+    JOIN competitions c ON c.id = m.competition_id
+    JOIN predictions p ON p.id = (SELECT id FROM predictions WHERE match_id = m.id ORDER BY predicted_at DESC, id DESC LIMIT 1)
+    ${where}`, baseParams);
+
+  const total = summaryRow?.total ?? 0;
+  const correct = summaryRow?.correct ?? 0;
+  const wrong = total - correct;
+
+  const rows = await all(env, `
+    SELECT m.id, c.code AS competition, m.match_date, m.kickoff_utc,
+           ht.name AS home_name, at.name AS away_name, m.home_goals, m.away_goals,
+           p.p_home, p.p_draw, p.p_away
+    FROM matches m
+    JOIN competitions c ON c.id = m.competition_id
+    JOIN teams ht ON ht.id = m.home_team_id
+    JOIN teams at ON at.id = m.away_team_id
+    JOIN predictions p ON p.id = (SELECT id FROM predictions WHERE match_id = m.id ORDER BY predicted_at DESC, id DESC LIMIT 1)
+    ${where}
+    ORDER BY m.match_date DESC, m.kickoff_utc DESC, m.id DESC
+    LIMIT ?`, [...baseParams, limit]);
+
+  const matches = rows.map((r) => {
+    const predicted = r.p_home >= r.p_draw && r.p_home >= r.p_away ? 'home' : r.p_draw >= r.p_away ? 'draw' : 'away';
+    const actual = r.home_goals > r.away_goals ? 'home' : r.home_goals === r.away_goals ? 'draw' : 'away';
+    return {
+      id: r.id, competition: r.competition, match_date: r.match_date, kickoff_utc: r.kickoff_utc,
+      home: r.home_name, away: r.away_name,
+      score: { home: r.home_goals, away: r.away_goals },
+      probabilities: { home: r.p_home, draw: r.p_draw, away: r.p_away },
+      predicted, actual, correct: predicted === actual,
+    };
+  });
+
+  return {
+    data: {
+      summary: { total, correct, wrong, accuracy: total > 0 ? correct / total : null },
+      matches,
+    },
+    meta: { generated_at: isoNow(nowMs), competition: code, limit },
+  };
 }

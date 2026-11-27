@@ -39,5 +39,6 @@ export function createApi({ base, fetchImpl = globalThis.fetch.bind(globalThis),
     standings: (p) => get('/api/standings', p),
     ratings: (p) => get('/api/ratings', p),
     evaluation: (p) => get('/api/evaluation', p),
+    accuracy: (p) => get('/api/accuracy', p),
   };
 }
