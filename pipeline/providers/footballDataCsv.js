@@ -20,6 +20,27 @@ const STAT_COLUMNS = [
 ];
 
 const intOrNull = (s) => (/^\d+$/.test(String(s ?? '').trim()) ? Number(s) : null);
+const floatOrNull = (s) => {
+  const n = Number(String(s ?? '').trim());
+  return Number.isFinite(n) && n > 1 ? n : null;
+};
+
+function parseClosingOdds(r) {
+  const pairs = [
+    ['PSCH', 'PSCD', 'PSCA'],
+    ['AvgCH', 'AvgCD', 'AvgCA'],
+    ['B365CH', 'B365CD', 'B365CA'],
+    ['PSH', 'PSD', 'PSA'],
+    ['AvgH', 'AvgD', 'AvgA'],
+  ];
+  for (const [h, d, a] of pairs) {
+    const oh = floatOrNull(r[h]);
+    const od = floatOrNull(r[d]);
+    const oa = floatOrNull(r[a]);
+    if (oh && od && oa) return { oddsHome: oh, oddsDraw: od, oddsAway: oa };
+  }
+  return {};
+}
 
 /** 'dd/mm/yyyy' or 'dd/mm/yy' -> { y, m, d } or null. Two-digit years: 00-69 => 2000s, 70-99 => 1900s. */
 export function parseCsvDate(s) {
@@ -113,6 +134,7 @@ export function normalizeCsv(text, { div, season, competitionCode }) {
         stats[`shotsOnTarget${side}`] = null;
       }
     }
+    Object.assign(stats, parseClosingOdds(r));
     const hasStats = Object.values(stats).some((v) => v !== null);
 
     const slug = (s) => normalizeName(s).replace(/ /g, '_');

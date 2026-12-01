@@ -37,6 +37,15 @@ export function baselineForecast(trainMatches) {
  * Run the walk-forward loop for one parameter set.
  * Returns { records, baselineRecords, config, counts, skippedBlocks }. records[i] and baselineRecords[i] are the same match.
  */
+export function marketForecast(odds) {
+  if (!odds || !(odds.home > 1) || !(odds.draw > 1) || !(odds.away > 1)) return null;
+  const ih = 1 / odds.home;
+  const id = 1 / odds.draw;
+  const ia = 1 / odds.away;
+  const sum = ih + id + ia;
+  return { home: ih / sum, draw: id / sum, away: ia / sum, over25: 0.5, btts: 0.5 };
+}
+
 export function walkForward(matches, {
   from, to, stepDays = 7, halfLifeDays = FIT_DEFAULTS.halfLifeDays, ridge = FIT_DEFAULTS.ridge,
   minTrainMatches = FIT_DEFAULTS.minMatches, includeUnknownTeams = true,
@@ -47,7 +56,7 @@ export function walkForward(matches, {
     .filter((m) => m.status === 'finished' && Number.isInteger(m.homeGoals) && Number.isInteger(m.awayGoals))
     .sort((a, b) => matchStartMs(a) - matchStartMs(b) || a.id - b.id);
 
-  const records = []; const baselineRecords = []; const skippedBlocks = [];
+  const records = []; const baselineRecords = []; const skippedBlocks = []; const marketRecords = []; const modelMarketRecords = [];
   const counts = { blocks: 0, fitted: 0, predicted: 0, unknownTeam: 0, lowData: 0, predictErrors: 0, notConverged: 0 };
 
   for (let t = win.from; t < win.to; t += stepDays * DAY_MS) {
@@ -79,10 +88,15 @@ export function walkForward(matches, {
         p: { home: pred.pHome, draw: pred.pDraw, away: pred.pAway, over25: pred.pOver25, btts: pred.pBttsYes },
       });
       baselineRecords.push({ matchId: m.id, cutoff: iso(t), outcome, p: baseline });
+      const mp = marketForecast(m.odds);
+      if (mp) {
+        modelMarketRecords.push(records[records.length - 1]);
+        marketRecords.push({ matchId: m.id, cutoff: iso(t), outcome, p: mp });
+      }
       counts.predicted++;
     }
   }
-  return { records, baselineRecords, config: { halfLifeDays, ridge, stepDays, minTrainMatches, includeUnknownTeams, from: iso(win.from), to: iso(win.to) }, counts, skippedBlocks };
+  return { records, baselineRecords, marketRecords, modelMarketRecords, config: { halfLifeDays, ridge, stepDays, minTrainMatches, includeUnknownTeams, from: iso(win.from), to: iso(win.to) }, counts, skippedBlocks };
 }
 
 /** Evaluate a walk-forward result against its baseline, with a paired significance-style summary. */
@@ -91,9 +105,15 @@ export function summarize(result) {
   const baseline = evaluate(result.baselineRecords);
   const diff = result.records.length
     ? pairedDifference(perMatchLoss(result.records), perMatchLoss(result.baselineRecords)) : { n: 0, mean: null, se: null };
+  const hasMarket = (result.marketRecords?.length ?? 0) > 0;
+  const market = hasMarket ? evaluate(result.marketRecords) : null;
+  const logLossVsMarket = hasMarket
+    ? pairedDifference(perMatchLoss(result.modelMarketRecords), perMatchLoss(result.marketRecords))
+    : null;
   return {
-    model, baseline,
+    model, baseline, market,
     logLossVsBaseline: { ...diff, interpretation: 'mean per-match log-loss difference (model - baseline); negative means the model is better' },
+    logLossVsMarket: logLossVsMarket ? { ...logLossVsMarket, interpretation: 'mean per-match log-loss difference (model - market closing odds); negative means the model beats the market' } : null,
     counts: result.counts, skippedBlocks: result.skippedBlocks, config: result.config,
   };
 }

@@ -19,6 +19,7 @@ const STAT_COLUMNS = [
   ['foulsHome', 'fouls_home'], ['foulsAway', 'fouls_away'],
   ['yellowHome', 'yellow_home'], ['yellowAway', 'yellow_away'],
   ['redHome', 'red_home'], ['redAway', 'red_away'],
+  ['oddsHome', 'odds_home'], ['oddsDraw', 'odds_draw'], ['oddsAway', 'odds_away'],
 ];
 // Column names below come from this whitelist only, never from input.
 const UPDATABLE = new Set(['status', 'matchday', 'stage', 'match_date', 'kickoff_utc', 'home_goals', 'away_goals', 'ht_home_goals', 'ht_away_goals', 'result_provider']);

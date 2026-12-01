@@ -10,11 +10,17 @@ const safe = async (fn, warn) => { try { return await fn(); } catch (e) { warn?.
 
 export async function loadMatches(db, competitionId) {
   const rows = await db.all(
-    `SELECT id, season, match_date, kickoff_utc, status, home_team_id, away_team_id, home_goals, away_goals
-     FROM matches WHERE competition_id = ?`, [competitionId]);
+    `SELECT m.id, m.season, m.match_date, m.kickoff_utc, m.status, m.home_team_id, m.away_team_id, m.home_goals, m.away_goals,
+            ms.odds_home, ms.odds_draw, ms.odds_away
+     FROM matches m
+     LEFT JOIN match_stats ms ON ms.match_id = m.id AND ms.provider_id = 'football-data.co.uk'
+     WHERE m.competition_id = ?`, [competitionId]);
   return rows.map((r) => ({
     id: r.id, season: r.season, matchDate: r.match_date, kickoffUtc: r.kickoff_utc, status: r.status,
     homeTeamId: r.home_team_id, awayTeamId: r.away_team_id, homeGoals: r.home_goals, awayGoals: r.away_goals,
+    odds: r.odds_home > 1 && r.odds_draw > 1 && r.odds_away > 1
+      ? { home: r.odds_home, draw: r.odds_draw, away: r.odds_away }
+      : null,
   }));
 }
 

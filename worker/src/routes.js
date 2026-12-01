@@ -221,6 +221,7 @@ async function evaluation(url, env, nowMs) {
       baseline: cfg.baseline ?? null, log_loss_vs_baseline: cfg.logLossVsBaseline ?? null,
       config: { half_life_days: cfg.halfLifeDays ?? null, ridge: cfg.ridge ?? null, step_days: cfg.stepDays ?? null },
       selection: cfg.selection ?? null, calibration, notes: run.notes,
+      market: cfg.market ?? null, log_loss_vs_market: cfg.logLossVsMarket ?? null,
     },
     meta: { generated_at: isoNow(nowMs), competition: code },
   };

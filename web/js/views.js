@@ -184,19 +184,22 @@ function verdict(d) {
 export function evaluationPanel(body, { tz, nowMs }) {
   const d = body.data;
   if (!d) return '<div class="empty"><h2>Belum ada backtest</h2><p>Evaluasi baru tampil setelah backtest walk-forward dijalankan pada data historis. Tidak ada angka akurasi yang ditampilkan sebelum itu.</p></div>';
-  const m = d.metrics; const b = d.baseline; const v = verdict(d);
+  const m = d.metrics; const b = d.baseline; const mk = d.market; const v = verdict(d);
   const best = d.selection?.best; const edge = d.selection?.boundaryHit ?? [];
   const grid = (d.selection?.grid ?? []).map((g) => `<tr${best && g.halfLifeDays === best.halfLifeDays && g.ridge === best.ridge ? ' class="pick"' : ''}><th scope="row">${esc(g.halfLifeDays)}</th><td>${esc(g.ridge)}</td><td>${esc(num(g.logLoss, 4))}</td><td>${esc(g.n)}</td></tr>`).join('');
   const cal = Object.entries(MARKET_LABELS).map(([k, label]) => `<figure>${calibrationSvg(d.calibration?.[k] ?? [], label)}<figcaption>${esc(label)}</figcaption></figure>`).join('');
+  const marketNote = d.log_loss_vs_market?.mean != null
+    ? ` Selisih log-loss vs pasar: ${esc(num(d.log_loss_vs_market.mean, 4))} (SE ${esc(num(d.log_loss_vs_market.se, 4))}; negatif berarti model mengalahkan pasar).`
+    : '';
   return `<p class="note">Jendela holdout ${esc(d.window.from?.slice(0, 10) ?? '?')} sampai ${esc(d.window.to?.slice(0, 10) ?? '?')}, ${esc(d.n_matches)} laga, selesai ${esc(relativeAge(d.finished_at, nowMs))}. Setiap prediksi dibuat hanya dengan data sebelum pertandingannya.</p>
     <p class="verdict ${v.cls}">${esc(v.text)}</p>
-    <div class="metrics"><div class="tbl"><table class="rt"><thead><tr><th scope="col">Metrik (lebih kecil lebih baik)</th><th scope="col">Model</th><th scope="col">Baseline</th></tr></thead><tbody>
-      <tr><th scope="row">Log-loss 1X2</th><td>${esc(num(m.log_loss_1x2, 4))}</td><td>${esc(num(b?.logLoss1x2, 4))}</td></tr>
-      <tr><th scope="row">Brier 1X2</th><td>${esc(num(m.brier_1x2, 4))}</td><td>${esc(num(b?.brier1x2, 4))}</td></tr>
-      <tr><th scope="row">Brier lebih dari 2,5 gol</th><td>${esc(num(m.brier_over_2_5, 4))}</td><td>–</td></tr>
-      <tr><th scope="row">Brier kedua tim mencetak gol</th><td>${esc(num(m.brier_btts, 4))}</td><td>–</td></tr>
-      <tr><th scope="row">Akurasi 1X2</th><td>${esc(pct(m.accuracy_1x2))}</td><td>–</td></tr></tbody></table></div>
-      <p class="note">Baseline: frekuensi hasil liga dari data latih saja. Selisih log-loss rata-rata ${esc(num(d.log_loss_vs_baseline?.mean, 4))} (SE ${esc(num(d.log_loss_vs_baseline?.se, 4))}; negatif berarti model lebih baik).</p></div>
+    <div class="metrics"><div class="tbl"><table class="rt"><thead><tr><th scope="col">Metrik (lebih kecil lebih baik)</th><th scope="col">Model</th><th scope="col">Baseline</th><th scope="col">Pasar (Odds)</th></tr></thead><tbody>
+      <tr><th scope="row">Log-loss 1X2</th><td>${esc(num(m.log_loss_1x2, 4))}</td><td>${esc(num(b?.logLoss1x2, 4))}</td><td>${mk ? esc(num(mk.logLoss1x2, 4)) : '–'}</td></tr>
+      <tr><th scope="row">Brier 1X2</th><td>${esc(num(m.brier_1x2, 4))}</td><td>${esc(num(b?.brier1x2, 4))}</td><td>${mk ? esc(num(mk.brier1x2, 4)) : '–'}</td></tr>
+      <tr><th scope="row">Brier lebih dari 2,5 gol</th><td>${esc(num(m.brier_over_2_5, 4))}</td><td>–</td><td>–</td></tr>
+      <tr><th scope="row">Brier kedua tim mencetak gol</th><td>${esc(num(m.brier_btts, 4))}</td><td>–</td><td>–</td></tr>
+      <tr><th scope="row">Akurasi 1X2</th><td>${esc(pct(m.accuracy_1x2))}</td><td>–</td><td>${mk ? esc(pct(mk.accuracy1x2)) : '–'}</td></tr></tbody></table></div>
+      <p class="note">Baseline: frekuensi hasil liga dari data latih saja. Selisih log-loss rata-rata ${esc(num(d.log_loss_vs_baseline?.mean, 4))} (SE ${esc(num(d.log_loss_vs_baseline?.se, 4))}; negatif berarti model lebih baik).${marketNote}</p></div>
     <h3>Kalibrasi</h3><div class="cal-grid">${cal}</div>
     <p class="note">Titik di garis diagonal berarti peluang prediksi sesuai frekuensi nyata. Ukuran titik menunjukkan jumlah laga; titik pudar berisi kurang dari 10 laga.</p>
     <h3>Pemilihan parameter</h3>
@@ -263,3 +266,7 @@ export function errorPanel(err) {
   }[err?.kind] ?? 'Terjadi kesalahan saat memuat data.';
   return `<div class="empty err" role="alert"><h2>Data tidak dapat dimuat</h2><p>${esc(msg)}</p>${err?.kind === 'config' ? '' : '<button type="button" class="btn" data-retry>Coba lagi</button>'}</div>`;
 }
+
+// npx wrangler deploy
+// npx wrangler pages deploy web --project-name=squad-stat
+// npx wrangler d1 execute squad-stat-db --remote --command "ALTER TABLE match_stats ADD COLUMN odds_home REAL; ALTER TABLE match_stats ADD COLUMN odds_draw REAL; ALTER TABLE match_stats ADD COLUMN odds_away REAL;"
