@@ -251,9 +251,14 @@ async function accuracy(url, env, nowMs) {
 
   const where = "WHERE m.status = 'finished' AND m.home_goals IS NOT NULL AND m.away_goals IS NOT NULL" + (code ? ' AND c.code = ?' : '');
   const baseParams = code ? [code] : [];
-
-  const summaryRow = await first(env, `
+  
+  const tierRows = await all(env, `
     SELECT
+      CASE
+        WHEN MAX(p.p_home, p.p_draw, p.p_away) >= 0.65 THEN 'high'
+        WHEN MAX(p.p_home, p.p_draw, p.p_away) >= 0.50 THEN 'medium'
+        ELSE 'low'
+      END AS tier,
       COUNT(*) AS total,
       SUM(CASE WHEN
         (p.p_home >= p.p_draw AND p.p_home >= p.p_away AND m.home_goals > m.away_goals) OR
@@ -263,10 +268,19 @@ async function accuracy(url, env, nowMs) {
     FROM matches m
     JOIN competitions c ON c.id = m.competition_id
     JOIN predictions p ON p.id = (SELECT id FROM predictions WHERE match_id = m.id ORDER BY predicted_at DESC, id DESC LIMIT 1)
-    ${where}`, baseParams);
+    ${where}
+    GROUP BY tier`, baseParams);
 
-  const total = summaryRow?.total ?? 0;
-  const correct = summaryRow?.correct ?? 0;
+  const byTier = new Map(tierRows.map((r) => [r.tier, r]));
+  const makeTier = (key) => {
+    const r = byTier.get(key);
+    const t = r?.total ?? 0;
+    const c = r?.correct ?? 0;
+    return { total: t, correct: c, wrong: t - c, accuracy: t > 0 ? c / t : null };
+  };
+  const tiers = { high: makeTier('high'), medium: makeTier('medium'), low: makeTier('low') };
+  const total = tiers.high.total + tiers.medium.total + tiers.low.total;
+  const correct = tiers.high.correct + tiers.medium.correct + tiers.low.correct;
   const wrong = total - correct;
 
   const rows = await all(env, `
@@ -297,6 +311,7 @@ async function accuracy(url, env, nowMs) {
   return {
     data: {
       summary: { total, correct, wrong, accuracy: total > 0 ? correct / total : null },
+      tiers,
       matches,
     },
     meta: { generated_at: isoNow(nowMs), competition: code, limit },

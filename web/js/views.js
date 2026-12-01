@@ -219,6 +219,17 @@ export function accuracyPanel(body) {
     <div class="kpi bad"><span>Salah</span><b>${esc(s.wrong)}</b></div>
     <div class="kpi"><span>Akurasi 1X2</span><b>${esc(pct(s.accuracy))}</b></div>
   </div>`;
+  
+  const t = body.data?.tiers;
+  const tierRow = (label, x) => x ? `<tr><th scope="row">${esc(label)}</th><td>${esc(x.total)}</td><td>${esc(x.correct)}</td><td>${esc(x.wrong)}</td><td><b>${x.accuracy != null ? esc(pct(x.accuracy)) : '–'}</b></td></tr>` : '';
+  const tiersHtml = t ? `<div class="tbl"><table class="rt">
+    <thead><tr><th scope="col">Tingkat keyakinan</th><th scope="col">Laga</th><th scope="col">Benar</th><th scope="col">Salah</th><th scope="col">Akurasi</th></tr></thead>
+    <tbody>
+      ${tierRow('Tinggi (≥ 65%)', t.high)}
+      ${tierRow('Menengah (50–65%)', t.medium)}
+      ${tierRow('Tipis (< 50%)', t.low)}
+    </tbody>
+  </table></div>` : '';
 
   const rows = list.map((m) => {
     const p = m.probabilities;
@@ -233,7 +244,7 @@ export function accuracyPanel(body) {
     </tr>`;
   }).join('');
 
-  return `${cards}
+  return `${cards}${tiersHtml}
     <p class="note">Menampilkan ${esc(list.length)} pertandingan terakhir yang sudah selesai. Klik nama pertandingan untuk melihat detail prediksi lengkapnya.</p>
     <div class="tbl"><table class="rt wide">
       <thead><tr><th scope="col">Liga</th><th scope="col">Pertandingan</th><th scope="col">Skor</th><th scope="col">Prediksi model</th><th scope="col">Hasil</th></tr></thead>
