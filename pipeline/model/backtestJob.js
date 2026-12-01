@@ -24,8 +24,10 @@ export async function runBacktestJob({
     const stored = await persistBacktest(db, {
       summary, records: t.holdout.run.records, modelVersion: MODEL_VERSION, scope: competition.code, codeCommit, startedAt, finishedAt: now(), retry,
       notes: 'Stored run = holdout window with the setting selected on the tune window. Not tuned on these matches.',
-      extraConfig: { selection: { tune, grid: t.grid, best: t.best, boundaryHit: t.boundaryHit, minEvalMatches,
-      market: summary.market, logLossVsMarket: summary.logLossVsMarket } },
+      extraConfig: {  selection: { tune, grid: t.grid, best: t.best, boundaryHit: t.boundaryHit, minEvalMatches },
+      market: summary.market,
+      logLossVsMarket: summary.logLossVsMarket,
+      },
     });
     await finishRun(db, runId, {
       now: now(), status: t.boundaryHit.length || !summary.model.n ? 'partial' : 'success', rowsWritten: stored.predictionsWritten + 51,
