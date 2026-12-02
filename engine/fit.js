@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { byTime, isUsable, matchEndMs, toAsOfMs } from './eligibility.js';
 import { minimize } from './optimizer.js';
 
-export const FIT_DEFAULTS = Object.freeze({ halfLifeDays: 365, ridge: 1.0, maxIter: 400, minMatches: 30 });
+export const FIT_DEFAULTS = Object.freeze({ halfLifeDays: 365, ridge: 1.0, sotWeight: 0.3, maxIter: 400, minMatches: 30 });
 export const MODEL_VERSION = 'dc-td-1';
 const DAY_MS = 86400000;
 
@@ -32,11 +32,13 @@ export function makeObjective({ rows, nTeams, ridge }) {
       const lam = Math.exp(etaL); const nu = Math.exp(etaN);
       let l = r.x * etaL - lam + r.y * etaN - nu; // factorial terms are constant and dropped
       let dLam = 0; let dNu = 0; let dRho = 0; // d log tau / d lam, d nu, d rho
-      if (r.x <= 1 && r.y <= 1) {
+      const rx = r.rawX ?? r.x;
+      const ry = r.rawY ?? r.y;
+      if (rx <= 1 && ry <= 1) {
         let t;
-        if (r.x === 0 && r.y === 0) { t = 1 - lam * nu * rho; dLam = -nu * rho / t; dNu = -lam * rho / t; dRho = -lam * nu / t; }
-        else if (r.x === 0 && r.y === 1) { t = 1 + lam * rho; dLam = rho / t; dRho = lam / t; }
-        else if (r.x === 1 && r.y === 0) { t = 1 + nu * rho; dNu = rho / t; dRho = nu / t; }
+        if (rx === 0 && ry === 0) { t = 1 - lam * nu * rho; dLam = -nu * rho / t; dNu = -lam * rho / t; dRho = -lam * nu / t; }
+        else if (rx === 0 && ry === 1) { t = 1 + lam * rho; dLam = rho / t; dRho = lam / t; }
+        else if (rx === 1 && ry === 0) { t = 1 + nu * rho; dNu = rho / t; dRho = nu / t; }
         else { t = 1 - rho; dRho = -1 / t; }
         if (!(t > 0)) return { value: Infinity, grad };
         l += Math.log(t);
@@ -80,9 +82,10 @@ export function featureHash(obj) {
  * Throws if fewer than minMatches usable matches exist (no silent garbage fit).
  */
 export function fitDixonColes(matches, { asOf, halfLifeDays = FIT_DEFAULTS.halfLifeDays, ridge = FIT_DEFAULTS.ridge,
-  maxIter = FIT_DEFAULTS.maxIter, minMatches = FIT_DEFAULTS.minMatches } = {}) {
+  sotWeight = FIT_DEFAULTS.sotWeight, maxIter = FIT_DEFAULTS.maxIter, minMatches = FIT_DEFAULTS.minMatches } = {}) {
   if (!(halfLifeDays > 0)) throw new RangeError('halfLifeDays must be > 0');
   if (!(ridge >= 0)) throw new RangeError('ridge must be >= 0');
+  if (!(sotWeight >= 0 && sotWeight <= 1)) throw new RangeError('sotWeight must be in [0, 1]');
   const cutoff = toAsOfMs(asOf);
   const usable = matches.filter((m) => isUsable(m, cutoff)).sort(byTime);
   if (usable.length < minMatches) throw new RangeError(`only ${usable.length} usable matches before asOf, need at least ${minMatches}`);
@@ -90,10 +93,26 @@ export function fitDixonColes(matches, { asOf, halfLifeDays = FIT_DEFAULTS.halfL
   const teamIds = [...new Set(usable.flatMap((m) => [m.homeTeamId, m.awayTeamId]))].sort((a, b) => a - b);
   const index = new Map(teamIds.map((id, i) => [id, i]));
   const xi = Math.LN2 / halfLifeDays;
-  const rows = usable.map((m) => ({
-    home: index.get(m.homeTeamId), away: index.get(m.awayTeamId), x: m.homeGoals, y: m.awayGoals,
-    w: Math.exp(-xi * (cutoff - matchEndMs(m)) / DAY_MS),
-  }));
+
+  // Hitung rasio konversi SoT -> Gol hanya dari data latih (tanpa leakage)
+  let sotGoalsSum = 0; let sotSum = 0;
+  const weights = usable.map((m) => Math.exp(-xi * (cutoff - matchEndMs(m)) / DAY_MS));
+  if (sotWeight > 0) {
+    usable.forEach((m, i) => {
+      if (Number.isFinite(m.sotHome) && Number.isFinite(m.sotAway)) {
+        sotGoalsSum += weights[i] * (m.homeGoals + m.awayGoals);
+        sotSum += weights[i] * (m.sotHome + m.sotAway);
+      }
+    });
+  }
+  const conv = sotSum > 0 ? sotGoalsSum / sotSum : 0;
+
+  const rows = usable.map((m, i) => {
+    const useSot = sotWeight > 0 && conv > 0 && Number.isFinite(m.sotHome) && Number.isFinite(m.sotAway);
+    const x = useSot ? (1 - sotWeight) * m.homeGoals + sotWeight * (m.sotHome * conv) : m.homeGoals;
+    const y = useSot ? (1 - sotWeight) * m.awayGoals + sotWeight * (m.sotAway * conv) : m.awayGoals;
+    return { home: index.get(m.homeTeamId), away: index.get(m.awayTeamId), x, y, rawX: m.homeGoals, rawY: m.awayGoals, w: weights[i] };
+  });
 
   const { f, iA, iD, iRho, size } = makeObjective({ rows, nTeams: teamIds.length, ridge });
   const x0 = new Float64Array(size);
